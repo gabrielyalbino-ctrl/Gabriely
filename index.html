@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisador de Relatório de Operação</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #172033;
+      --muted: #667085;
+      --border: #d9e1ec;
+      --primary: #1457d9;
+      --primary-dark: #0d3f9f;
+      --danger: #b42318;
+      --danger-bg: #fff1f0;
+      --warning: #b54708;
+      --warning-bg: #fff7e6;
+      --success: #067647;
+      --success-bg: #ecfdf3;
+      --shadow: 0 14px 34px rgba(16, 24, 40, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, #eef4ff 0%, var(--bg) 280px);
+    }
+
+    header {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 34px 22px 18px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3vw, 36px);
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+      max-width: 900px;
+    }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 22px 60px;
+    }
+
+    .panel, .card, .table-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel { padding: 20px; margin-bottom: 18px; }
+
+    .upload-row, .filters-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 0.72fr 0.72fr auto auto;
+      gap: 14px;
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: #344054;
+      margin-bottom: 7px;
+      font-weight: 650;
+    }
+
+    input[type="file"], input[type="date"], input[type="text"] {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 11px 12px;
+      min-height: 44px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(20, 87, 217, 0.12); }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 15px;
+      min-height: 44px;
+      cursor: pointer;
+      font-weight: 750;
+      font-size: 14px;
+      transition: 0.18s ease;
+      white-space: nowrap;
+    }
+
+    button.primary { background: var(--primary); color: #fff; }
+    button.primary:hover { background: var(--primary-dark); }
+    button.secondary { background: #eef2f7; color: #344054; }
+    button.secondary:hover { background: #e4e9f2; }
+    button.export { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+    button.export:hover { background: #d1fadf; }
+
+    .status {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      display: none;
+      line-height: 1.45;
+    }
+
+    .status.info { display: block; background: #eff8ff; color: #175cd3; border: 1px solid #b2ddff; }
+    .status.error { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid #fda29b; }
+    .status.success { display: block; background: var(--success-bg); color: var(--success); border: 1px solid #abefc6; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+
+    .card { padding: 18px; }
+    .card-title { color: var(--muted); font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .card-value { font-size: 30px; font-weight: 850; letter-spacing: -0.04em; }
+
+    .table-section { margin-top: 18px; overflow: hidden; }
+
+    .section-header {
+      padding: 18px;
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid var(--border);
+      background: #fbfcfe;
+    }
+
+    .section-title h2 { margin: 0 0 6px; font-size: 19px; }
+    .section-title p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+    .section-actions {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .search-row {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .table-wrap { overflow: auto; max-height: 520px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 900px;
+      font-size: 13px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      color: #344054;
+      z-index: 1;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      letter-spacing: 0.01em;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #edf2f7;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    tbody tr:hover { background: #fafcff; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tag {
+      display: inline-flex;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 750;
+      margin-right: 4px;
+      margin-bottom: 4px;
+    }
+    .tag.danger { background: var(--danger-bg); color: var(--danger); }
+    .tag.warning { background: var(--warning-bg); color: var(--warning); }
+    .tag.neutral { background: #eef2f7; color: #344054; }
+
+    .empty {
+      padding: 26px 18px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .hidden { display: none !important; }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 14px;
+      line-height: 1.5;
+    }
+
+
+    .tab-nav {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 18px 0 0;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .tab-button {
+      background: #eef2f7;
+      color: #344054;
+      border: 1px solid transparent;
+      min-height: 40px;
+      padding: 10px 13px;
+    }
+
+    .tab-button.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary-dark);
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .mini-hint {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    @media (max-width: 980px) {
+      .upload-row, .filters-row { grid-template-columns: 1fr 1fr; }
+      .cards { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 620px) {
+      .upload-row, .filters-row, .cards { grid-template-columns: 1fr; }
+      .section-header { display: block; }
+      .section-actions { justify-content: flex-start; margin-top: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Analisador de Relatório de Operação</h1>
+    <p class="subtitle">Importe o relatório de operação para visualizar indicadores de check-out automático, ranking de afastamentos, alertas por justificativas, alertas de check-in/check-out por GPS e recorrência de atrasos dentro do período selecionado.</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="upload-row">
+        <div>
+          <label for="fileInput">Relatório de operação</label>
+          <input id="fileInput" type="file" accept=".xlsx,.xls" />
+          <div class="mini-hint">Base principal com “Dia Referência”, “Último CheckOut” e “Afastado”.</div>
+        </div>
+        <div>
+          <label for="gpsAlertFileInput">Alertas check-in/check-out</label>
+          <input id="gpsAlertFileInput" type="file" accept=".xlsx,.xls" />
+          <div class="mini-hint">Arquivo de alertas: Colaborador na coluna A, Data do Registro na coluna D, Tipo/Mensagem do alerta na coluna F e Ponto de Venda na coluna G.</div>
+        </div>
+        <div>
+          <label for="delayFileInput">Planilha de atrasos</label>
+          <input id="delayFileInput" type="file" accept=".xlsx,.xls" />
+          <div class="mini-hint">Registra histórico local: colaborador, superior, data, check-in, check-in esperado e atraso.</div>
+        </div>
+        <div>
+          <label for="startDate">Data inicial</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div>
+          <label for="endDate">Data final</label>
+          <input id="endDate" type="date" />
+        </div>
+        <button id="applyBtn" class="primary">Aplicar filtro</button>
+        <button id="clearBtn" class="secondary">Limpar</button>
+      </div>
+      <div id="status" class="status info">Selecione a planilha para iniciar a análise.</div>
+      <div class="footer-note">Regra aplicada: check-out automático quando “Último CheckOut” for após 19:59:00. Afastamentos com férias são desconsiderados no ranking. Nos alertas de GPS, a leitura usa colunas fixas: A colaborador, D data, F tipo/mensagem e G ponto de venda. Lojas com “/ INTERVALO - ALMOÇO” são ignoradas. A aba de atrasos salva as importações no navegador para manter histórico local.</div>
+    </section>
+
+    <section id="dashboard" class="cards hidden">
+      <div class="card"><div class="card-title">Colaboradores analisados</div><div id="cardCollaborators" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Check-outs automáticos</div><div id="cardCheckouts" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Colaboradores com afastamento</div><div id="cardAfastados" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Alertas justificativas</div><div id="cardAlerts" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Alertas check-in/check-out</div><div id="cardGpsAlerts" class="card-value">0</div></div>
+      <div class="card"><div class="card-title">Recorrência de atrasos</div><div id="cardDelayAlerts" class="card-value">0</div></div>
+    </section>
+
+    <nav id="tabsNav" class="tab-nav hidden">
+      <button class="tab-button active" data-tab="checkoutSection">Check-out automático</button>
+      <button class="tab-button" data-tab="afastamentosSection">Afastamentos</button>
+      <button class="tab-button" data-tab="alertsSection">Alertas justificativas</button>
+      <button class="tab-button" data-tab="gpsAlertsSection">Alertas check-in/check-out</button>
+      <button class="tab-button" data-tab="delaysSection">Atrasos</button>
+    </nav>
+
+    <section id="checkoutSection" class="table-section tab-content hidden">
+      <div class="section-header">
+        <div class="section-title">
+          <h2>Promotores com check-out automático</h2>
+          <p>Lista consolidada por colaborador, considerando registros com “Último CheckOut” após 19:59:00.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('checkouts','csv')">Exportar CSV</button>
+          <button class="export" onclick="exportData('checkouts','xlsx')">Exportar Excel</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="checkouts" placeholder="Buscar colaborador, superior ou estado..." /></div>
+      <div class="table-wrap"><table id="checkoutsTable"></table></div>
+    </section>
+
+    <section id="afastamentosSection" class="table-section tab-content hidden">
+      <div class="section-header">
+        <div class="section-title">
+          <h2>Ranking de afastamentos</h2>
+          <p>Considera justificativas preenchidas em “Afastado”, removendo férias do cálculo.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('afastamentos','csv')">Exportar CSV</button>
+          <button class="export" onclick="exportData('afastamentos','xlsx')">Exportar Excel</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="afastamentos" placeholder="Buscar colaborador, superior, estado ou justificativa..." /></div>
+      <div class="table-wrap"><table id="afastamentosTable"></table></div>
+    </section>
+
+    <section id="alertsSection" class="table-section tab-content hidden">
+      <div class="section-header">
+        <div class="section-title">
+          <h2>Alertas de justificativas</h2>
+          <p>Alerta para “CX - ATESTADO MÉDICO” acima de 5 vezes e “FALTA NÃO JUSTIFICADA” acima de 3 vezes no período filtrado.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('alerts','csv')">Exportar CSV</button>
+          <button class="export" onclick="exportData('alerts','xlsx')">Exportar Excel</button>
+          <button class="export" onclick="exportConsolidated()">Baixar consolidado</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="alerts" placeholder="Buscar colaborador, tipo de alerta ou justificativa..." /></div>
+      <div class="table-wrap"><table id="alertsTable"></table></div>
+    </section>
+
+    <section id="gpsAlertsSection" class="table-section tab-content hidden">
+      <div class="section-header">
+        <div class="section-title">
+          <h2>Alertas de check-in e check-out</h2>
+          <p>Consolida alertas do arquivo enviado, usando A para colaborador, D para Data do Registro, F para tipo/mensagem do alerta e G para Ponto de Venda. Registros de “/ INTERVALO - ALMOÇO” são desconsiderados.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('gpsAlerts','csv')">Exportar CSV</button>
+          <button class="export" onclick="exportData('gpsAlerts','xlsx')">Exportar Excel</button>
+          <button class="export" onclick="exportConsolidated()">Baixar consolidado</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="gpsAlerts" placeholder="Buscar colaborador, loja, tipo de alerta ou data..." /></div>
+      <div class="table-wrap"><table id="gpsAlertsTable"><tbody><tr><td class="empty">Importe o arquivo de alertas para visualizar os registros.</td></tr></tbody></table></div>
+    </section>
+
+    <section id="delaysSection" class="table-section tab-content hidden">
+      <div class="section-header">
+        <div class="section-title">
+          <h2>Atrasos e recorrência</h2>
+          <p>Registra as importações de atrasos no navegador e consolida a frequência por colaborador no período filtrado. O alerta “Necessário atuar” aparece a partir de 3 atrasos no período.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('delays','csv')">Exportar ranking CSV</button>
+          <button class="export" onclick="exportData('delays','xlsx')">Exportar ranking Excel</button>
+          <button class="export" onclick="exportData('delayRecords','xlsx')">Exportar registros</button>
+          <button class="secondary" onclick="clearDelayHistory()">Limpar histórico</button>
+          <button class="export" onclick="exportConsolidated()">Baixar consolidado</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="delays" placeholder="Buscar colaborador, superior, data, atraso ou importação..." /></div>
+      <div class="table-wrap"><table id="delaysTable"><tbody><tr><td class="empty">Importe a planilha de atrasos para visualizar a recorrência.</td></tr></tbody></table></div>
+
+      <div class="section-header" style="border-top:1px solid var(--border);">
+        <div class="section-title">
+          <h2>Histórico de importações de atrasos</h2>
+          <p>Lista os arquivos já importados neste navegador. Esse histórico permanece salvo localmente, mesmo ao fechar e abrir novamente o app no mesmo computador/navegador.</p>
+        </div>
+        <div class="section-actions">
+          <button class="export" onclick="exportData('delayHistory','csv')">Exportar histórico CSV</button>
+          <button class="export" onclick="exportData('delayHistory','xlsx')">Exportar histórico Excel</button>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="delayHistory" placeholder="Buscar arquivo ou data de importação..." /></div>
+      <div class="table-wrap"><table id="delayHistoryTable"><tbody><tr><td class="empty">Nenhuma importação de atrasos registrada.</td></tr></tbody></table></div>
+
+      <div class="section-header" style="border-top:1px solid var(--border);">
+        <div class="section-title">
+          <h2>Registros individuais de atraso</h2>
+          <p>Detalhamento das linhas importadas, com colaborador, superior, data, check-in, check-in esperado e atraso.</p>
+        </div>
+      </div>
+      <div class="search-row"><input type="text" data-search="delayRecords" placeholder="Buscar registro individual de atraso..." /></div>
+      <div class="table-wrap"><table id="delayRecordsTable"><tbody><tr><td class="empty">Nenhum registro individual encontrado.</td></tr></tbody></table></div>
+    </section>
+
+  </main>
+
+  <script>
+    const REQUIRED_COLUMNS = {
+      colaborador: ['Colaborador'],
+      superior: ['Colaborador Superior'],
+      estado: ['Estado'],
+      data: ['Dia Referência', 'Dia Referencia'],
+      checkout: ['Último CheckOut', 'Ultimo CheckOut', 'Ultimo Checkout', 'Último Checkout'],
+      afastado: ['Afastado']
+    };
+
+    let rawRows = [];
+    let columnMap = {};
+    let gpsAlertRows = [];
+    let gpsAlertColumnMap = {};
+    const DELAY_STORAGE_KEY = 'cx_operacao_atrasos_importacoes_v1';
+    const DELAY_RECURRENCE_THRESHOLD = 3;
+    let delayImports = loadDelayImports();
+    let currentResults = { checkouts: [], afastamentos: [], alerts: [], gpsAlerts: [], delays: [], delayHistory: [], delayRecords: [] };
+    let currentSort = {};
+
+    const fmt = new Intl.NumberFormat('pt-BR');
+    const statusEl = document.getElementById('status');
+
+    function setStatus(message, type = 'info') {
+      statusEl.className = `status ${type}`;
+      statusEl.innerHTML = message;
+    }
+
+    function normalizeText(value) {
+      return String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    }
+
+    function cleanText(value) {
+      return String(value ?? '').replace(/\s+/g, ' ').trim();
+    }
+
+
+    function ensureWorksheetRange(worksheet) {
+      if (!worksheet || typeof XLSX === 'undefined') return;
+      const refs = Object.keys(worksheet).filter(key => /^[A-Z]+[0-9]+$/.test(key));
+      if (!refs.length) return;
+      const range = { s: { r: Infinity, c: Infinity }, e: { r: 0, c: 0 } };
+      refs.forEach(ref => {
+        const cell = XLSX.utils.decode_cell(ref);
+        range.s.r = Math.min(range.s.r, cell.r);
+        range.s.c = Math.min(range.s.c, cell.c);
+        range.e.r = Math.max(range.e.r, cell.r);
+        range.e.c = Math.max(range.e.c, cell.c);
+      });
+      worksheet['!ref'] = XLSX.utils.encode_range(range);
+    }
+
+    function getCell(row, index) {
+      return index === null || index === undefined || index < 0 ? '' : row[index];
+    }
+
+    function countList(items) {
+      const counts = new Map();
+      for (const item of items) {
+        const label = cleanText(item);
+        if (!label) continue;
+        counts.set(label, (counts.get(label) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+        .map(([label, count]) => `${label} (${count})`)
+        .join('; ');
+    }
+
+    function findColumn(headers, candidates) {
+      const normalizedHeaders = headers.map(h => ({ original: h, norm: normalizeText(h) }));
+      for (const candidate of candidates) {
+        const normCandidate = normalizeText(candidate);
+        const found = normalizedHeaders.find(h => h.norm === normCandidate);
+        if (found) return found.original;
+      }
+      return null;
+    }
+
+    function mapColumns(headers) {
+      const map = {};
+      const missing = [];
+      Object.entries(REQUIRED_COLUMNS).forEach(([key, candidates]) => {
+        const found = findColumn(headers, candidates);
+        if (!found) missing.push(candidates[0]);
+        map[key] = found;
+      });
+      if (missing.length) {
+        throw new Error(`Colunas obrigatórias não encontradas: ${missing.join(', ')}.`);
+      }
+      return map;
+    }
+
+    function excelSerialToDate(serial) {
+      if (typeof serial !== 'number' || Number.isNaN(serial)) return null;
+      const wholeDays = Math.floor(serial);
+      const fractional = serial - wholeDays;
+      const dateInfo = new Date(1899, 11, 30);
+      dateInfo.setDate(dateInfo.getDate() + wholeDays);
+      const totalSeconds = Math.round(fractional * 86400);
+      dateInfo.setHours(0, 0, 0, 0);
+      dateInfo.setSeconds(totalSeconds);
+      return dateInfo;
+    }
+
+    function parseDateValue(value) {
+      if (value === null || value === undefined || value === '') return null;
+      if (value instanceof Date && !isNaN(value)) return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+      if (typeof value === 'number') {
+        const d = excelSerialToDate(value);
+        return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null;
+      }
+      const txt = cleanText(value);
+      const br = txt.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      if (br) {
+        let [, dd, mm, yyyy] = br;
+        yyyy = yyyy.length === 2 ? '20' + yyyy : yyyy;
+        return new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+      }
+      const iso = txt.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (iso) {
+        const [, yyyy, mm, dd] = iso;
+        return new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+      }
+      const d = new Date(txt);
+      if (!isNaN(d)) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      return null;
+    }
+
+    function parseTimeSeconds(value) {
+      if (value === null || value === undefined || value === '') return null;
+      if (value instanceof Date && !isNaN(value)) {
+        return value.getHours() * 3600 + value.getMinutes() * 60 + value.getSeconds();
+      }
+      if (typeof value === 'number') {
+        const fractional = value - Math.floor(value);
+        if (fractional >= 0 && fractional < 1) return Math.round(fractional * 86400);
+        return null;
+      }
+      const txt = cleanText(value);
+      const match = txt.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (match) {
+        const h = Number(match[1]);
+        const m = Number(match[2]);
+        const s = Number(match[3] || 0);
+        if (h <= 23 && m <= 59 && s <= 59) return h * 3600 + m * 60 + s;
+      }
+      return null;
+    }
+
+    function toISODate(date) {
+      if (!date) return '';
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function toBRDate(date) {
+      if (!date) return '';
+      const d = String(date.getDate()).padStart(2, '0');
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const y = date.getFullYear();
+      return `${d}/${m}/${y}`;
+    }
+
+    function getDateFromInput(id) {
+      const val = document.getElementById(id).value;
+      if (!val) return null;
+      const [y, m, d] = val.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function sameOrAfter(a, b) { return !b || a >= b; }
+    function sameOrBefore(a, b) { return !b || a <= b; }
+
+    function rowKey(name, superior, estado) {
+      return `${normalizeText(name)}|${normalizeText(superior)}|${normalizeText(estado)}`;
+    }
+
+    function countJustifications(items) {
+      const counts = new Map();
+      for (const item of items) {
+        const label = cleanText(item);
+        if (!label) continue;
+        counts.set(label, (counts.get(label) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+        .map(([label, count]) => `${label} (${count})`)
+        .join('; ');
+    }
+
+    function processData() {
+      if (!rawRows.length) {
+        setStatus('Selecione uma planilha para iniciar a análise.', 'info');
+        return;
+      }
+
+      const start = getDateFromInput('startDate');
+      const end = getDateFromInput('endDate');
+      const checkoutThreshold = 19 * 3600 + 59 * 60;
+      const filtered = [];
+
+      for (const row of rawRows) {
+        const refDate = parseDateValue(row[columnMap.data]);
+        if (!refDate) continue;
+        if (!sameOrAfter(refDate, start) || !sameOrBefore(refDate, end)) continue;
+        filtered.push({ row, refDate });
+      }
+
+      const collaborators = new Set();
+      const checkoutMap = new Map();
+      const afastMap = new Map();
+      const alertMap = new Map();
+
+      for (const { row, refDate } of filtered) {
+        const colaborador = cleanText(row[columnMap.colaborador]);
+        if (!colaborador) continue;
+        const superior = cleanText(row[columnMap.superior]);
+        const estado = cleanText(row[columnMap.estado]);
+        const key = rowKey(colaborador, superior, estado);
+        collaborators.add(normalizeText(colaborador));
+
+        const checkoutSeconds = parseTimeSeconds(row[columnMap.checkout]);
+        if (checkoutSeconds !== null && checkoutSeconds > checkoutThreshold) {
+          if (!checkoutMap.has(key)) checkoutMap.set(key, { colaborador, superior, estado, quantidade: 0, ultimaDataObj: null });
+          const item = checkoutMap.get(key);
+          item.quantidade += 1;
+          if (!item.ultimaDataObj || refDate > item.ultimaDataObj) item.ultimaDataObj = refDate;
+        }
+
+        const afastado = cleanText(row[columnMap.afastado]);
+        const afastadoNorm = normalizeText(afastado);
+        const isFerias = afastadoNorm.includes('ferias');
+
+        if (afastado && !isFerias) {
+          if (!afastMap.has(key)) afastMap.set(key, { colaborador, superior, estado, total: 0, justificativas: [] });
+          const item = afastMap.get(key);
+          item.total += 1;
+          item.justificativas.push(afastado);
+        }
+
+        if (afastado) {
+          let alertType = null;
+          if (afastadoNorm.startsWith('cx - atestado medico')) {
+            alertType = 'CX - ATESTADO MÉDICO';
+          } else if (afastadoNorm.includes('falta nao justificada')) {
+            alertType = 'FALTA NÃO JUSTIFICADA';
+          }
+          if (alertType) {
+            const alertKey = `${key}|${alertType}`;
+            if (!alertMap.has(alertKey)) alertMap.set(alertKey, { colaborador, superior, estado, tipo: alertType, quantidade: 0, justificativas: [] });
+            const item = alertMap.get(alertKey);
+            item.quantidade += 1;
+            item.justificativas.push(afastado);
+          }
+        }
+      }
+
+      const checkouts = [...checkoutMap.values()]
+        .map(item => ({
+          'Colaborador': item.colaborador,
+          'Colaborador Superior': item.superior,
+          'Estado': item.estado,
+          'Quantidade de check-outs automáticos': item.quantidade,
+          'Última data do check-out automático': toBRDate(item.ultimaDataObj)
+        }))
+        .sort((a, b) => b['Quantidade de check-outs automáticos'] - a['Quantidade de check-outs automáticos'] || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      const afastamentos = [...afastMap.values()]
+        .map(item => ({
+          'Colaborador': item.colaborador,
+          'Colaborador Superior': item.superior,
+          'Estado': item.estado,
+          'Total de dias afastado': item.total,
+          'Principais justificativas': countJustifications(item.justificativas)
+        }))
+        .sort((a, b) => b['Total de dias afastado'] - a['Total de dias afastado'] || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      const alerts = [...alertMap.values()]
+        .filter(item => (item.tipo === 'CX - ATESTADO MÉDICO' && item.quantidade > 5) || (item.tipo === 'FALTA NÃO JUSTIFICADA' && item.quantidade > 3))
+        .map(item => ({
+          'Colaborador': item.colaborador,
+          'Colaborador Superior': item.superior,
+          'Estado': item.estado,
+          'Tipo de alerta': item.tipo,
+          'Quantidade no período': item.quantidade,
+          'Justificativas encontradas': countJustifications(item.justificativas)
+        }))
+        .sort((a, b) => b['Quantidade no período'] - a['Quantidade no período'] || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      currentResults = { ...currentResults, checkouts, afastamentos, alerts };
+      updateDashboard(collaborators.size, checkouts.reduce((sum, r) => sum + r['Quantidade de check-outs automáticos'], 0), afastamentos.length, alerts.length);
+      renderAllTables();
+
+      const msg = `Análise concluída para ${fmt.format(filtered.length)} linhas no período selecionado.`;
+      setStatus(msg, 'success');
+    }
+
+    function ensureAnalysisVisible(defaultTab = 'checkoutSection') {
+      document.getElementById('dashboard').classList.remove('hidden');
+      document.getElementById('tabsNav').classList.remove('hidden');
+      ['checkoutSection', 'afastamentosSection', 'alertsSection', 'gpsAlertsSection', 'delaysSection'].forEach(id => document.getElementById(id).classList.remove('hidden'));
+      const activeButton = document.querySelector('.tab-button.active');
+      activateTab(activeButton?.dataset.tab || defaultTab);
+    }
+
+    function updateDashboard(totalColaboradores, totalCheckouts, colaboradoresAfastados, totalAlertas) {
+      ensureAnalysisVisible('checkoutSection');
+      document.getElementById('cardCollaborators').textContent = fmt.format(totalColaboradores);
+      document.getElementById('cardCheckouts').textContent = fmt.format(totalCheckouts);
+      document.getElementById('cardAfastados').textContent = fmt.format(colaboradoresAfastados);
+      document.getElementById('cardAlerts').textContent = fmt.format(totalAlertas);
+    }
+
+    function updateGpsDashboard(totalGpsAlertas) {
+      ensureAnalysisVisible('gpsAlertsSection');
+      document.getElementById('cardGpsAlerts').textContent = fmt.format(totalGpsAlertas);
+    }
+
+    function updateDelayDashboard(totalRecorrencias) {
+      ensureAnalysisVisible('delaysSection');
+      document.getElementById('cardDelayAlerts').textContent = fmt.format(totalRecorrencias);
+    }
+
+    function activateTab(tabId) {
+      document.querySelectorAll('.tab-button').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
+      document.querySelectorAll('.tab-content').forEach(section => section.classList.toggle('active', section.id === tabId));
+    }
+
+    function filteredForSearch(type) {
+      const searchInput = document.querySelector(`[data-search="${type}"]`);
+      const query = normalizeText(searchInput?.value || '');
+      let rows = [...(currentResults[type] || [])];
+      if (query) {
+        rows = rows.filter(row => Object.values(row).some(value => normalizeText(value).includes(query)));
+      }
+      return rows;
+    }
+
+    function renderAllTables() {
+      renderTable('checkouts', 'checkoutsTable');
+      renderTable('afastamentos', 'afastamentosTable');
+      renderTable('alerts', 'alertsTable');
+      renderTable('gpsAlerts', 'gpsAlertsTable');
+      renderTable('delays', 'delaysTable');
+      renderTable('delayHistory', 'delayHistoryTable');
+      renderTable('delayRecords', 'delayRecordsTable');
+    }
+
+    function renderTable(type, tableId) {
+      const table = document.getElementById(tableId);
+      const rows = filteredForSearch(type);
+      if (!rows.length) {
+        table.innerHTML = `<tbody><tr><td class="empty">Nenhum registro encontrado.</td></tr></tbody>`;
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      const thead = `<thead><tr>${headers.map(h => `<th onclick="sortTable('${type}','${h}')">${h} ${sortIndicator(type, h)}</th>`).join('')}</tr></thead>`;
+      const tbody = rows.map(row => `<tr>${headers.map(h => `<td class="${typeof row[h] === 'number' ? 'num' : ''}">${formatCell(type, h, row[h])}</td>`).join('')}</tr>`).join('');
+      table.innerHTML = `${thead}<tbody>${tbody}</tbody>`;
+    }
+
+    function sortIndicator(type, header) {
+      const sort = currentSort[type];
+      if (!sort || sort.header !== header) return '';
+      return sort.direction === 'asc' ? '▲' : '▼';
+    }
+
+    function formatCell(type, header, value) {
+      const safe = String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      if (header === 'Tipo de alerta') {
+        const cls = normalizeText(value).includes('falta') ? 'danger' : 'warning';
+        return `<span class="tag ${cls}">${safe}</span>`;
+      }
+      if (header === 'Alerta de recorrência') {
+        const cls = normalizeText(value).includes('necessario atuar') ? 'danger' : 'neutral';
+        return `<span class="tag ${cls}">${safe}</span>`;
+      }
+      if (typeof value === 'number') return fmt.format(value);
+      return safe;
+    }
+
+    function sortTable(type, header) {
+      const current = currentSort[type];
+      const direction = current && current.header === header && current.direction === 'desc' ? 'asc' : 'desc';
+      currentSort[type] = { header, direction };
+      currentResults[type].sort((a, b) => {
+        const av = a[header];
+        const bv = b[header];
+        let result;
+        if (typeof av === 'number' && typeof bv === 'number') result = av - bv;
+        else result = String(av ?? '').localeCompare(String(bv ?? ''), 'pt-BR', { numeric: true });
+        return direction === 'asc' ? result : -result;
+      });
+      renderTable(type, `${type === 'checkouts' ? 'checkouts' : type}Table`);
+    }
+
+    function exportData(type, format) {
+      const rows = filteredForSearch(type);
+      if (!rows.length) {
+        alert('Não há dados para exportar.');
+        return;
+      }
+      const filename = fileNameForType(type);
+      if (format === 'csv') downloadCSV(rows, `${filename}.csv`);
+      else downloadXLSX([{ name: sheetNameForType(type), rows }], `${filename}.xlsx`);
+    }
+
+    function exportConsolidated() {
+      const sheets = [
+        { name: 'Checkouts automaticos', rows: currentResults.checkouts },
+        { name: 'Ranking afastamentos', rows: currentResults.afastamentos },
+        { name: 'Alertas justificativas', rows: currentResults.alerts },
+        { name: 'Alertas GPS', rows: currentResults.gpsAlerts },
+        { name: 'Ranking atrasos', rows: currentResults.delays },
+        { name: 'Registros atrasos', rows: currentResults.delayRecords },
+        { name: 'Historico importacoes', rows: currentResults.delayHistory }
+      ];
+      if (!sheets.some(s => s.rows.length)) {
+        alert('Não há dados para exportar.');
+        return;
+      }
+      downloadXLSX(sheets, 'relatorio_consolidado_operacao.xlsx');
+    }
+
+    function fileNameForType(type) {
+      return {
+        checkouts: 'checkouts_automaticos',
+        afastamentos: 'ranking_afastamentos',
+        alerts: 'alertas_justificativas',
+        gpsAlerts: 'alertas_checkin_checkout',
+        delays: 'ranking_atrasos_recorrencia',
+        delayRecords: 'registros_individuais_atrasos',
+        delayHistory: 'historico_importacoes_atrasos'
+      }[type] || 'exportacao';
+    }
+
+    function sheetNameForType(type) {
+      return {
+        checkouts: 'Checkouts automaticos',
+        afastamentos: 'Ranking afastamentos',
+        alerts: 'Alertas justificativas',
+        gpsAlerts: 'Alertas GPS',
+        delays: 'Ranking atrasos',
+        delayRecords: 'Registros atrasos',
+        delayHistory: 'Historico importacoes'
+      }[type] || 'Dados';
+    }
+
+    function downloadCSV(rows, filename) {
+      const headers = Object.keys(rows[0]);
+      const lines = [headers.join(';')].concat(rows.map(row => headers.map(h => csvEscape(row[h])).join(';')));
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, filename);
+    }
+
+    function csvEscape(value) {
+      const text = String(value ?? '');
+      if (/[;"\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+      return text;
+    }
+
+    function downloadXLSX(sheets, filename) {
+      const wb = XLSX.utils.book_new();
+      sheets.forEach(sheet => {
+        const rows = sheet.rows.length ? sheet.rows : [{ 'Sem dados': 'Nenhum registro encontrado' }];
+        const ws = XLSX.utils.json_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, sheet.name.substring(0, 31));
+      });
+      XLSX.writeFile(wb, filename);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+
+
+    const GPS_CHECKIN_MESSAGE = 'Sistema não constatou a presença do colaborador no PDV pelo GPS';
+    const GPS_CHECKOUT_MESSAGE = 'Foi identificada diferença de horário entre check-out manual e GPS além do permitido';
+
+    function findHeaderIndex(headers, candidates) {
+      const normalizedHeaders = headers.map((h, index) => ({ index, norm: normalizeText(h) }));
+      for (const candidate of candidates) {
+        const normCandidate = normalizeText(candidate);
+        const found = normalizedHeaders.find(h => h.norm === normCandidate);
+        if (found) return found.index;
+      }
+      return -1;
+    }
+
+    function inferDateIndex(rows) {
+      const sampleRows = rows.slice(0, 40);
+      let best = { index: -1, score: 0 };
+      const maxCols = Math.max(...sampleRows.map(row => row.length), 0);
+      for (let c = 0; c < maxCols; c++) {
+        let score = 0;
+        for (const row of sampleRows) {
+          if (parseDateValue(row[c])) score++;
+        }
+        if (score > best.score) best = { index: c, score };
+      }
+      return best.score >= 2 ? best.index : -1;
+    }
+
+    function looksLikeGpsAlertRow(row) {
+      const alertText = normalizeText(getCell(row, 5));
+      return alertText.includes(normalizeText(GPS_CHECKIN_MESSAGE)) || alertText.includes(normalizeText(GPS_CHECKOUT_MESSAGE));
+    }
+
+    function isIntervaloAlmocoStore(value) {
+      const lojaNorm = normalizeText(value);
+      return lojaNorm.includes('/ intervalo - almoco');
+    }
+
+    function mapGpsAlertColumns(headers, rows) {
+      // Mapeamento fixo informado para o arquivo "Alertas da Operação":
+      // A = Nome do Colaborador, D = Data do Registro, F = Tipo/Mensagem do alerta, G = Ponto de Venda.
+      const map = {
+        colaborador: 0,
+        data: 3,
+        alerta: 5,
+        loja: 6
+      };
+      const dataRows = rows.slice(1);
+      const sampleRows = dataRows.length ? dataRows : rows;
+      const missing = [];
+      if (!sampleRows.some(row => cleanText(getCell(row, map.colaborador)))) missing.push('coluna A com Nome do Colaborador');
+      if (!sampleRows.some(row => parseDateValue(getCell(row, map.data)))) missing.push('coluna D com Data do Registro');
+      if (!sampleRows.some(row => cleanText(getCell(row, map.alerta)))) missing.push('coluna F com Tipo/Mensagem do alerta');
+      if (!sampleRows.some(row => cleanText(getCell(row, map.loja)))) missing.push('coluna G com Ponto de Venda');
+      if (missing.length) {
+        throw new Error(`No arquivo de alertas, não encontrei dados válidos em: ${missing.join(', ')}. O layout esperado é A = Nome do Colaborador, D = Data do Registro, F = Tipo/Mensagem do alerta e G = Ponto de Venda.`);
+      }
+      return map;
+    }
+
+    function processGpsAlertData(showStatus = true) {
+      if (!gpsAlertRows.length) return;
+      const start = getDateFromInput('startDate');
+      const end = getDateFromInput('endDate');
+      const gpsMap = new Map();
+      let totalAlertRows = 0;
+      const checkinNorm = normalizeText(GPS_CHECKIN_MESSAGE);
+      const checkoutNorm = normalizeText(GPS_CHECKOUT_MESSAGE);
+
+      for (const row of gpsAlertRows) {
+        const refDate = parseDateValue(getCell(row, gpsAlertColumnMap.data));
+        if (!refDate) continue;
+        if (!sameOrAfter(refDate, start) || !sameOrBefore(refDate, end)) continue;
+
+        const alertaTexto = cleanText(getCell(row, gpsAlertColumnMap.alerta));
+        const alertaNorm = normalizeText(alertaTexto);
+        let tipo = null;
+        if (alertaNorm.includes(checkinNorm)) tipo = 'Check-in';
+        else if (alertaNorm.includes(checkoutNorm)) tipo = 'Check-out';
+        if (!tipo) continue;
+
+        const colaborador = cleanText(getCell(row, gpsAlertColumnMap.colaborador));
+        if (!colaborador) continue;
+        const loja = cleanText(getCell(row, gpsAlertColumnMap.loja)) || 'Loja não identificada';
+        if (isIntervaloAlmocoStore(loja)) continue;
+        const key = `${normalizeText(colaborador)}|${tipo}`;
+        if (!gpsMap.has(key)) gpsMap.set(key, { colaborador, tipo, quantidade: 0, lojas: [], datas: [], ultimaDataObj: null });
+        const item = gpsMap.get(key);
+        item.quantidade += 1;
+        item.lojas.push(loja);
+        item.datas.push(toBRDate(refDate));
+        if (!item.ultimaDataObj || refDate > item.ultimaDataObj) item.ultimaDataObj = refDate;
+        totalAlertRows += 1;
+      }
+
+      const gpsAlerts = [...gpsMap.values()]
+        .map(item => ({
+          'Colaborador': item.colaborador,
+          'Tipo de alerta': item.tipo,
+          'Quantidade de alertas': item.quantidade,
+          'Lojas com alerta': countList(item.lojas),
+          'Última data do alerta': toBRDate(item.ultimaDataObj),
+          'Datas encontradas': countList(item.datas)
+        }))
+        .sort((a, b) => b['Quantidade de alertas'] - a['Quantidade de alertas'] || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      currentResults.gpsAlerts = gpsAlerts;
+      updateGpsDashboard(totalAlertRows);
+      renderTable('gpsAlerts', 'gpsAlertsTable');
+      activateTab('gpsAlertsSection');
+      if (showStatus) setStatus(`Arquivo de alertas processado com ${fmt.format(totalAlertRows)} registros de check-in/check-out no período selecionado, desconsiderando lojas com “/ INTERVALO - ALMOÇO”.`, 'success');
+    }
+
+
+    function loadDelayImports() {
+      try {
+        const stored = localStorage.getItem(DELAY_STORAGE_KEY);
+        const parsed = stored ? JSON.parse(stored) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+        console.warn('Não foi possível ler o histórico de atrasos.', error);
+        return [];
+      }
+    }
+
+    function saveDelayImports() {
+      try {
+        localStorage.setItem(DELAY_STORAGE_KEY, JSON.stringify(delayImports));
+      } catch (error) {
+        alert('Não foi possível salvar o histórico de atrasos no navegador. Tente limpar importações antigas ou liberar espaço no armazenamento local.');
+        console.error(error);
+      }
+    }
+
+    function formatTimeValue(value) {
+      if (value === null || value === undefined || value === '') return '';
+      if (value instanceof Date && !isNaN(value)) {
+        return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+      }
+      if (typeof value === 'number') {
+        const seconds = parseTimeSeconds(value);
+        if (seconds === null) return String(value);
+        const normalized = ((seconds % 86400) + 86400) % 86400;
+        const h = Math.floor(normalized / 3600);
+        const m = Math.floor((normalized % 3600) / 60);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      const txt = cleanText(value);
+      const match = txt.match(/-?(\\d{1,3}):(\\d{2})(?::(\\d{2}))?/);
+      if (match) return txt;
+      return txt;
+    }
+
+    function parseDelayMinutes(value) {
+      if (value === null || value === undefined || value === '') return null;
+      if (typeof value === 'number') return Math.round(value * 24 * 60);
+      const txt = cleanText(value);
+      if (!txt || normalizeText(txt).includes('sem horas')) return null;
+      const sign = txt.trim().startsWith('-') ? -1 : 1;
+      const match = txt.match(/(\d{1,3}):(\d{2})(?::(\d{2}))?/);
+      if (!match) return null;
+      const h = Number(match[1]);
+      const m = Number(match[2]);
+      const s = Number(match[3] || 0);
+      return sign * (h * 60 + m + Math.round(s / 60));
+    }
+
+    function isPositiveDelay(value) {
+      const minutes = parseDelayMinutes(value);
+      return minutes !== null && minutes > 0;
+    }
+
+    function delayColumnsFromHeaders(headers) {
+      const find = (names, fallback) => {
+        const idx = findHeaderIndex(headers, names);
+        return idx >= 0 ? idx : fallback;
+      };
+      return {
+        colaborador: find(['Colaborador'], 0),
+        superior: find(['Colaborador Superior'], 1),
+        estado: find(['Estado'], 2),
+        data: find(['Dia Referência', 'Dia Referencia', 'Data'], 3),
+        checkIn: find(['checkIn', 'Primeiro CheckIn', 'Primeiro Check-in', 'Check-in'], 5),
+        checkInEsperado: find(['Check-in esperado', 'CheckIn esperado', 'Check in esperado'], 7),
+        atraso: find(['Atraso'], 9)
+      };
+    }
+
+    function looksLikeDelayHeader(row) {
+      const joined = normalizeText(row.join(' '));
+      return joined.includes('colaborador') && (joined.includes('atraso') || joined.includes('check'));
+    }
+
+    function parseDelayRows(rows, fileName) {
+      if (!rows.length) return [];
+      const firstRow = rows[0].map(cleanText);
+      const hasHeader = looksLikeDelayHeader(firstRow);
+      const headers = hasHeader ? firstRow : [];
+      const map = delayColumnsFromHeaders(headers);
+      const dataRows = hasHeader ? rows.slice(1) : rows;
+      const records = [];
+      for (const row of dataRows) {
+        const colaborador = cleanText(getCell(row, map.colaborador));
+        const superior = cleanText(getCell(row, map.superior));
+        const refDate = parseDateValue(getCell(row, map.data));
+        const atrasoValue = getCell(row, map.atraso);
+        if (!colaborador || !refDate || !isPositiveDelay(atrasoValue)) continue;
+        records.push({
+          colaborador,
+          superior,
+          estado: cleanText(getCell(row, map.estado)),
+          dataISO: toISODate(refDate),
+          dataBR: toBRDate(refDate),
+          checkIn: formatTimeValue(getCell(row, map.checkIn)),
+          checkInEsperado: formatTimeValue(getCell(row, map.checkInEsperado)),
+          atraso: cleanText(atrasoValue),
+          atrasoMinutos: parseDelayMinutes(atrasoValue),
+          arquivo: fileName
+        });
+      }
+      return records;
+    }
+
+    function allDelayRecords() {
+      return delayImports.flatMap(item => (item.records || []).map(record => ({
+        ...record,
+        importId: item.id,
+        importadoEm: item.importadoEm,
+        arquivo: item.fileName || record.arquivo || 'Arquivo sem nome'
+      })));
+    }
+
+    function processDelayData(showStatus = false) {
+      const allRecords = allDelayRecords();
+      if (!allRecords.length) {
+        currentResults.delays = [];
+        currentResults.delayRecords = [];
+        currentResults.delayHistory = buildDelayHistoryRows();
+        updateDelayDashboard(0);
+        renderTable('delays', 'delaysTable');
+        renderTable('delayRecords', 'delayRecordsTable');
+        renderTable('delayHistory', 'delayHistoryTable');
+        return;
+      }
+
+      const start = getDateFromInput('startDate');
+      const end = getDateFromInput('endDate');
+      const filtered = allRecords.filter(record => {
+        const refDate = parseDateValue(record.dataISO);
+        return refDate && sameOrAfter(refDate, start) && sameOrBefore(refDate, end);
+      });
+
+      const group = new Map();
+      for (const record of filtered) {
+        const key = `${normalizeText(record.colaborador)}|${normalizeText(record.superior)}|${normalizeText(record.estado)}`;
+        if (!group.has(key)) group.set(key, { colaborador: record.colaborador, superior: record.superior, estado: record.estado, total: 0, datas: [], checkIns: [], esperados: [], atrasos: [], arquivos: [], ultimaDataObj: null });
+        const item = group.get(key);
+        const refDate = parseDateValue(record.dataISO);
+        item.total += 1;
+        item.datas.push(record.dataBR);
+        item.checkIns.push(record.checkIn);
+        item.esperados.push(record.checkInEsperado);
+        item.atrasos.push(record.atraso);
+        item.arquivos.push(record.arquivo);
+        if (!item.ultimaDataObj || refDate > item.ultimaDataObj) item.ultimaDataObj = refDate;
+      }
+
+      const delays = [...group.values()].map(item => ({
+        'Colaborador': item.colaborador,
+        'Colaborador Superior': item.superior,
+        'Estado': item.estado,
+        'Quantidade de atrasos': item.total,
+        'Última data de atraso': toBRDate(item.ultimaDataObj),
+        'Datas com atraso': countList(item.datas),
+        'Check-ins registrados': countList(item.checkIns),
+        'Check-in esperado': countList(item.esperados),
+        'Atrasos encontrados': countList(item.atrasos),
+        'Importações': countList(item.arquivos),
+        'Alerta de recorrência': item.total >= DELAY_RECURRENCE_THRESHOLD ? 'Necessário atuar' : 'Monitorar'
+      })).sort((a, b) => b['Quantidade de atrasos'] - a['Quantidade de atrasos'] || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      const delayRecords = filtered.map(record => ({
+        'Colaborador': record.colaborador,
+        'Colaborador Superior': record.superior,
+        'Estado': record.estado,
+        'Data': record.dataBR,
+        'Check-in': record.checkIn,
+        'Check-in esperado': record.checkInEsperado,
+        'Atraso': record.atraso,
+        'Arquivo importado': record.arquivo,
+        'Data/hora da importação': record.importadoEm
+      })).sort((a, b) => String(b['Data']).localeCompare(String(a['Data']), 'pt-BR', { numeric: true }) || a.Colaborador.localeCompare(b.Colaborador, 'pt-BR'));
+
+      const totalRecorrencias = delays.filter(row => row['Alerta de recorrência'] === 'Necessário atuar').length;
+      currentResults.delays = delays;
+      currentResults.delayRecords = delayRecords;
+      currentResults.delayHistory = buildDelayHistoryRows();
+      updateDelayDashboard(totalRecorrencias);
+      renderTable('delays', 'delaysTable');
+      renderTable('delayRecords', 'delayRecordsTable');
+      renderTable('delayHistory', 'delayHistoryTable');
+      if (showStatus) setStatus(`Planilha de atrasos registrada. Histórico atual: ${fmt.format(delayImports.length)} importação(ões) e ${fmt.format(allRecords.length)} registro(s) de atraso salvos neste navegador.`, 'success');
+    }
+
+    function buildDelayHistoryRows() {
+      return delayImports.map(item => {
+        const dates = (item.records || []).map(record => parseDateValue(record.dataISO)).filter(Boolean).sort((a, b) => a - b);
+        const periodo = dates.length ? `${toBRDate(dates[0])} até ${toBRDate(dates[dates.length - 1])}` : 'Sem datas válidas';
+        return {
+          'Data/hora da importação': item.importadoEm,
+          'Arquivo': item.fileName,
+          'Registros de atraso importados': (item.records || []).length,
+          'Período do arquivo': periodo
+        };
+      }).sort((a, b) => String(b['Data/hora da importação']).localeCompare(String(a['Data/hora da importação']), 'pt-BR'));
+    }
+
+    function clearDelayHistory() {
+      if (!delayImports.length) {
+        alert('Não há histórico de atrasos para limpar.');
+        return;
+      }
+      const ok = confirm('Deseja limpar todo o histórico de importações de atrasos salvo neste navegador? Essa ação não remove arquivos do seu computador, apenas o histórico local do app.');
+      if (!ok) return;
+      delayImports = [];
+      saveDelayImports();
+      currentResults.delays = [];
+      currentResults.delayRecords = [];
+      currentResults.delayHistory = [];
+      updateDelayDashboard(0);
+      renderTable('delays', 'delaysTable');
+      renderTable('delayRecords', 'delayRecordsTable');
+      renderTable('delayHistory', 'delayHistoryTable');
+      setStatus('Histórico de atrasos limpo neste navegador.', 'success');
+    }
+
+    document.querySelectorAll('.tab-button').forEach(button => {
+      button.addEventListener('click', () => activateTab(button.dataset.tab));
+    });
+
+    document.getElementById('fileInput').addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setStatus('Lendo planilha...', 'info');
+        if (typeof XLSX === 'undefined') {
+          throw new Error('A biblioteca de leitura do Excel não carregou. Verifique sua conexão com a internet e abra novamente o arquivo.');
+        }
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const targetSheetName = workbook.SheetNames.find(name => normalizeText(name) === 'relatorio-status-operacao') || workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[targetSheetName];
+        ensureWorksheetRange(worksheet);
+        rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: true });
+        if (!rawRows.length) throw new Error('A planilha não possui dados para análise.');
+        const headers = Object.keys(rawRows[0]);
+        columnMap = mapColumns(headers);
+
+        const dates = rawRows.map(row => parseDateValue(row[columnMap.data])).filter(Boolean).sort((a, b) => a - b);
+        if (dates.length) {
+          document.getElementById('startDate').value = toISODate(dates[0]);
+          document.getElementById('endDate').value = toISODate(dates[dates.length - 1]);
+        }
+        processData();
+      } catch (error) {
+        rawRows = [];
+        console.error(error);
+        setStatus(error.message || 'Não foi possível processar a planilha.', 'error');
+      }
+    });
+
+
+
+    document.getElementById('gpsAlertFileInput').addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setStatus('Lendo arquivo de alertas de check-in/check-out...', 'info');
+        if (typeof XLSX === 'undefined') {
+          throw new Error('A biblioteca de leitura do Excel não carregou. Verifique sua conexão com a internet e abra novamente o arquivo.');
+        }
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+        ensureWorksheetRange(worksheet);
+        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true });
+        if (rows.length < 2) throw new Error('O arquivo de alertas não possui dados para análise.');
+        const headers = rows[0].map(cleanText);
+        gpsAlertColumnMap = mapGpsAlertColumns(headers, rows);
+        const firstRowIsData = looksLikeGpsAlertRow(rows[0]) && parseDateValue(getCell(rows[0], gpsAlertColumnMap.data));
+        gpsAlertRows = firstRowIsData ? rows : rows.slice(1);
+
+        const dates = gpsAlertRows.map(row => parseDateValue(getCell(row, gpsAlertColumnMap.data))).filter(Boolean).sort((a, b) => a - b);
+        if (dates.length && !document.getElementById('startDate').value && !document.getElementById('endDate').value) {
+          document.getElementById('startDate').value = toISODate(dates[0]);
+          document.getElementById('endDate').value = toISODate(dates[dates.length - 1]);
+        }
+        processGpsAlertData(true);
+      } catch (error) {
+        gpsAlertRows = [];
+        currentResults.gpsAlerts = [];
+        console.error(error);
+        setStatus(error.message || 'Não foi possível processar o arquivo de alertas.', 'error');
+      }
+    });
+
+
+    document.getElementById('delayFileInput').addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        setStatus('Lendo planilha de atrasos...', 'info');
+        if (typeof XLSX === 'undefined') {
+          throw new Error('A biblioteca de leitura do Excel não carregou. Verifique sua conexão com a internet e abra novamente o arquivo.');
+        }
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const targetSheetName = workbook.SheetNames.find(name => normalizeText(name) === 'relatorio-status-operacao') || workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[targetSheetName];
+        ensureWorksheetRange(worksheet);
+        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true });
+        if (rows.length < 2) throw new Error('A planilha de atrasos não possui dados para análise.');
+        const records = parseDelayRows(rows, file.name);
+        if (!records.length) throw new Error('Não encontrei atrasos válidos na planilha. Confira se há colaborador, data, check-in/check-in esperado e atraso positivo na coluna de atraso.');
+        const now = new Date();
+        const importItem = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          fileName: file.name,
+          importadoEm: `${toBRDate(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+          records
+        };
+        delayImports.push(importItem);
+        if (delayImports.length > 40) delayImports = delayImports.slice(delayImports.length - 40);
+        saveDelayImports();
+
+        const dates = records.map(record => parseDateValue(record.dataISO)).filter(Boolean).sort((a, b) => a - b);
+        if (dates.length && !document.getElementById('startDate').value && !document.getElementById('endDate').value) {
+          document.getElementById('startDate').value = toISODate(dates[0]);
+          document.getElementById('endDate').value = toISODate(dates[dates.length - 1]);
+        }
+        processDelayData(true);
+        activateTab('delaysSection');
+      } catch (error) {
+        console.error(error);
+        setStatus(error.message || 'Não foi possível processar a planilha de atrasos.', 'error');
+      } finally {
+        event.target.value = '';
+      }
+    });
+
+    document.getElementById('applyBtn').addEventListener('click', () => {
+      if (!rawRows.length && !gpsAlertRows.length && !delayImports.length) {
+        setStatus('Selecione pelo menos uma planilha para iniciar a análise.', 'info');
+        return;
+      }
+      if (rawRows.length) processData();
+      if (gpsAlertRows.length) processGpsAlertData(false);
+      if (delayImports.length) processDelayData(false);
+    });
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      document.getElementById('startDate').value = '';
+      document.getElementById('endDate').value = '';
+      if (rawRows.length) processData();
+      if (gpsAlertRows.length) processGpsAlertData(false);
+      if (delayImports.length) processDelayData(false);
+      if (!rawRows.length && !gpsAlertRows.length && !delayImports.length) setStatus('Selecione pelo menos uma planilha para iniciar a análise.', 'info');
+    });
+
+    document.querySelectorAll('[data-search]').forEach(input => {
+      input.addEventListener('input', () => {
+        const type = input.dataset.search;
+        renderTable(type, `${type === 'checkouts' ? 'checkouts' : type}Table`);
+      });
+    });
+
+    if (delayImports.length) {
+      currentResults.delayHistory = buildDelayHistoryRows();
+      processDelayData(false);
+    }
+  </script>
+</body>
+</html>
